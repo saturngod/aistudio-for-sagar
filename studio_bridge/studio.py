@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import logging
 import re
+import sys
 import time
 from datetime import datetime
 from pathlib import Path
@@ -20,6 +21,32 @@ from playwright.sync_api import Error as PlaywrightError
 from .config import Settings
 
 log = logging.getLogger("studio_bridge.studio")
+
+
+def hide_dock_icon() -> None:
+    """On macOS, stop this Python process from showing (and bouncing) a Dock icon.
+
+    Uses the Objective-C runtime through ctypes, so no extra dependency is needed.
+    Policy 1 = NSApplicationActivationPolicyAccessory. Failures are ignored.
+    """
+    if sys.platform != "darwin":
+        return
+    try:
+        import ctypes
+        import ctypes.util
+
+        objc = ctypes.cdll.LoadLibrary(ctypes.util.find_library("objc"))
+        ctypes.cdll.LoadLibrary(ctypes.util.find_library("AppKit"))
+        objc.objc_getClass.restype = ctypes.c_void_p
+        objc.sel_registerName.restype = ctypes.c_void_p
+        send = objc.objc_msgSend
+        send.restype = ctypes.c_void_p
+        send.argtypes = [ctypes.c_void_p, ctypes.c_void_p]
+        app = send(objc.objc_getClass(b"NSApplication"), objc.sel_registerName(b"sharedApplication"))
+        send.argtypes = [ctypes.c_void_p, ctypes.c_void_p, ctypes.c_long]
+        send(app, objc.sel_registerName(b"setActivationPolicy:"), 1)
+    except Exception:  # noqa: BLE001 - cosmetic, never block startup
+        log.debug("Could not hide the Dock icon", exc_info=True)
 
 # Selectors are tried in order; the first visible match wins. AI Studio's markup
 # changes, so keep every AI Studio selector in this block.
@@ -117,6 +144,7 @@ class StudioSession:
         """Start Camoufox with the persistent profile and wait until AI Studio is usable."""
         self._s.profile_dir.mkdir(parents=True, exist_ok=True)
         _drop_stale_font_whitelist(self._s.profile_dir)
+        hide_dock_icon()
         self._cm = Camoufox(
             headless=False,
             persistent_context=True,
