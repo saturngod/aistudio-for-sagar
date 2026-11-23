@@ -12,14 +12,15 @@ AI Studio answers only when finished, so the full answer arrives as one streamed
 
 ```bash
 python3.12 -m venv .venv          # Python 3.12 (3.15 has a PyYAML problem with Camoufox)
-./.venv/bin/pip install -r requirements.txt
-./.venv/bin/python -m camoufox fetch
+source .venv/bin/active
+python3 -m pip install -r requirements.txt
+python3 -m camoufox fetch
 ```
 
 ## Run
 
 ```bash
-./.venv/bin/python -m studio_bridge
+python3 -m studio_bridge
 ```
 
 A Camoufox window opens. The first time, sign in to Google in that window. The profile is saved
