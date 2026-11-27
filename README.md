@@ -17,6 +17,16 @@ python3 -m pip install -r requirements.txt
 python3 -m camoufox fetch
 ```
 
+For windows
+
+```powershell
+python.exe -m venv .venv
+Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
+.venv\Scripts\Activate.ps1
+python.exe -m pip install -r requirements.txt
+python.exe -m camoufox fetch
+```
+
 ## Run
 
 ```bash
