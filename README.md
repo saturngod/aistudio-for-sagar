@@ -24,7 +24,20 @@ python.exe -m venv .venv
 Set-ExecutionPolicy -Scope Process -ExecutionPolicy Bypass
 .venv\Scripts\Activate.ps1
 python.exe -m pip install -r requirements.txt
-python.exe -m camoufox fetch
+python.exe -m camoufox fetch #not working on ARM 64
+```
+
+For ARM 64 with Camoufox
+```py
+#fetch_camoufox_amd64.py
+#python.exe fetch_camoufox_amd64.py fetch
+import platform
+import runpy
+
+# Force Camoufox to select the Windows x64 browser build.
+platform.machine = lambda: "AMD64"
+
+runpy.run_module("camoufox", run_name="__main__")
 ```
 
 ## Run
