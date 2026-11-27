@@ -100,8 +100,12 @@ def create_app(settings: Settings) -> FastAPI:
             answer = future.result(timeout=max_wait)
         except FutureTimeout:
             future.cancel()
+            log.error("Request failed: timed out waiting for AI Studio.")
             return _error(504, "Timed out waiting for AI Studio.", "timeout_error", "timeout")
         except StudioError as exc:
+            log.error("Request failed: %s", exc)
+            if "rate limit" in str(exc).lower():
+                return _error(429, str(exc), "rate_limit_error", "rate_limit_exceeded")
             return _error(502, str(exc), "upstream_error", "aistudio_error")
         except Exception:  # noqa: BLE001 - keep internals out of the response body
             log.exception("Unexpected error while processing a prompt.")

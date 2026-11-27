@@ -77,9 +77,20 @@ STOP_BUTTON = [
 MODEL_TURN = "ms-chat-turn:has([data-turn-role='Model'])"
 ANY_TURN = "ms-chat-turn"
 # Answer body inside a model turn. Headers, timestamps and feedback buttons are outside it.
+# Chunks inside ms-thought-chunk are the model's thoughts, not the answer.
 ANSWER_CHUNKS = "ms-text-chunk"
+THOUGHT_CHUNK = "ms-thought-chunk"
+# Error shown in place of an answer, e.g. "You've reached your rate limit. Please try again later."
+MODEL_ERROR = ".model-error"
+# Feedback buttons appear on a model turn only after it finished successfully.
+TURN_DONE = 'button[aria-label="Good response"]'
 
 POLL_S = 0.5
+# Without a model turn (and nothing generating) for this long, the run failed silently.
+NO_MODEL_TURN_S = 60.0
+# An empty answer that stays empty this long while nothing is generating is returned as empty,
+# even when the finished marker (TURN_DONE) is missing.
+EMPTY_ANSWER_GRACE_S = 30.0
 
 
 STALE_FONT_PREF = "font.system.whitelist"
@@ -207,48 +218,95 @@ class StudioSession:
         assert page is not None
         started = time.monotonic()
         deadline = started + self._s.response_timeout_s
-        response_started = False
         last_text: Optional[str] = None
-        stable_since = 0.0
+        stable_since = started
+        idle_since: Optional[float] = None  # when the Stop button was last seen gone
 
         while time.monotonic() < deadline:
             time.sleep(POLL_S)
-            if not response_started:
-                if page.locator(ANY_TURN).count() > turns_before:
-                    response_started = True
-                elif time.monotonic() - started > 60:
+            now = time.monotonic()
+            generating = _any_visible(page, STOP_BUTTON)
+            idle_since = None if generating else (idle_since or now)
+
+            turn = self._latest_model_turn(turns_before)
+            if turn is None:
+                if idle_since is not None and now - started > NO_MODEL_TURN_S:
                     self._snapshot("no-response-turn")
-                    raise StudioError("AI Studio did not start a response within 60 seconds.")
+                    raise StudioError(
+                        f"AI Studio did not start a response within {int(NO_MODEL_TURN_S)} seconds."
+                    )
                 continue
 
-            generating = _any_visible(page, STOP_BUTTON)
-            text = self._latest_answer_text()
+            error = self._model_error(turn)
+            if error:
+                self._snapshot("model-error")
+                raise StudioError(f"AI Studio error: {error}")
+
+            text = self._answer_text(turn)
             if text is None:
                 continue
             if text != last_text:
                 last_text = text
-                stable_since = time.monotonic()
+                stable_since = now
                 continue
-            if not generating and text.strip() and time.monotonic() - stable_since >= self._s.stable_seconds:
+            if generating or now - stable_since < self._s.stable_seconds:
+                continue
+            if text:
                 self._save_last_screenshot()
-                return text.strip()
+                return text
+            # Finished with no answer text (e.g. only thoughts): return empty instead of waiting.
+            if self._turn_done(turn) or now - stable_since >= EMPTY_ANSWER_GRACE_S:
+                self._save_last_screenshot()
+                log.warning("AI Studio finished without answer text; returning an empty answer.")
+                return ""
 
         self._snapshot("response-timeout")
         raise StudioError("Timed out waiting for the AI Studio response.")
 
-    def _latest_answer_text(self) -> Optional[str]:
-        """Text of the newest model answer, or None if no model turn exists yet."""
+    def _latest_model_turn(self, turns_before: int) -> Optional[Locator]:
+        """The newest model turn of this run, or None if it has not appeared yet."""
         page = self._page
         assert page is not None
-        turns = page.locator(MODEL_TURN)
-        if turns.count() == 0:
-            return None
-        turn = turns.last
         try:
-            chunks = [c.strip() for c in turn.locator(ANSWER_CHUNKS).all_inner_texts()]
-            if chunks:
-                return "\n\n".join(c for c in chunks if c)
-            return turn.locator(".turn-content").inner_text()
+            if page.locator(ANY_TURN).count() <= turns_before:
+                return None
+            turns = page.locator(MODEL_TURN)
+            return turns.last if turns.count() else None
+        except PlaywrightError:
+            return None
+
+    @staticmethod
+    def _model_error(turn: Locator) -> str:
+        """Error message AI Studio shows instead of an answer, or "" if none."""
+        try:
+            err = turn.locator(MODEL_ERROR)
+            if err.count() == 0:
+                return ""
+            text = " ".join(err.first.inner_text().split())
+            # Drop the material icon name ("error") that precedes the message.
+            return re.sub(r"^error\s+", "", text) or "unknown error"
+        except PlaywrightError:
+            return ""
+
+    @staticmethod
+    def _turn_done(turn: Locator) -> bool:
+        try:
+            return turn.locator(TURN_DONE).count() > 0
+        except PlaywrightError:
+            return False
+
+    @staticmethod
+    def _answer_text(turn: Locator) -> Optional[str]:
+        """Answer text of a model turn without its thoughts ("" if none yet), or None on a DOM error."""
+        try:
+            return turn.evaluate(
+                """(el, [chunkSel, thoughtSel]) => Array.from(el.querySelectorAll(chunkSel))
+                    .filter(c => !c.closest(thoughtSel))
+                    .map(c => c.innerText.trim())
+                    .filter(Boolean)
+                    .join('\\n\\n')""",
+                [ANSWER_CHUNKS, THOUGHT_CHUNK],
+            )
         except PlaywrightError:
             return None
 
