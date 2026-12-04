@@ -32,6 +32,7 @@ class StudioWorker:
         self._thread = threading.Thread(target=self._run, name="studio-worker", daemon=True)
         self.status = "starting"  # starting | ready | error | stopped
         self.last_error: Optional[str] = None
+        self._session: Optional[StudioSession] = None
 
     def start(self) -> None:
         self._thread.start()
@@ -42,23 +43,30 @@ class StudioWorker:
         return future
 
     def stop(self, timeout_s: float = 30.0) -> None:
+        if self._session is not None:
+            self._session.cancelled.set()  # do not keep waiting for sign-in
         self._jobs.put(None)
         self._thread.join(timeout_s)
 
     def _run(self) -> None:
-        session = StudioSession(self._s)
+        session = self._session = StudioSession(self._s)
         try:
             session.open()
             self.status = "ready"
         except Exception as exc:  # noqa: BLE001 - reported via /health and retried per job
             self.status = "error"
             self.last_error = str(exc)
-            log.exception("Browser failed to start; will retry on the next request.")
+            if session.cancelled.is_set():
+                log.info("Browser start cancelled.")
+            else:
+                log.exception("Browser failed to start; will retry on the next request.")
             session.close()
 
         while True:
             job = self._jobs.get()
-            if job is None:
+            if job is None or session.cancelled.is_set():
+                if job is not None:
+                    job.future.cancel()
                 break
             if not job.future.set_running_or_notify_cancel():
                 continue

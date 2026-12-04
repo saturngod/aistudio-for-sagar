@@ -1,0 +1,76 @@
+name: Desktop app
+
+# Builds the desktop app for macOS (Apple Silicon + Intel), Windows and Linux.
+# Run it by hand (Actions > Desktop app > Run workflow) or push a tag like v0.1.0
+# to also attach the files to a GitHub release.
+on:
+  workflow_dispatch:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: macos-15
+            artifact: AI-Studio-Bridge-macOS-arm64.dmg
+          - os: macos-15-intel
+            artifact: AI-Studio-Bridge-macOS-x64.dmg
+          - os: windows-latest
+            artifact: AI-Studio-Bridge-Windows-x64-Setup.exe
+          - os: ubuntu-22.04
+            artifact: AI-Studio-Bridge-Linux-x64.tar.gz
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - name: Linux packages for Qt
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxcb-cursor0 libegl1
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r packaging/requirements-desktop.txt
+
+      - name: Build app
+        run: pyinstaller --noconfirm packaging/ai_studio_bridge.spec
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          mkdir dmg
+          cp -R "dist/AI Studio Bridge.app" dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname "AI Studio Bridge" -srcfolder dmg -ov -format UDZO "${{ matrix.artifact }}"
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DSourceDir=$PWD\dist\AI Studio Bridge" "/DOutputName=$('${{ matrix.artifact }}'.Replace('.exe',''))" "/O$PWD" packaging\windows-installer.iss
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: tar -C dist -czf "${{ matrix.artifact }}" "AI Studio Bridge"
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.artifact }}
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: ${{ matrix.artifact }}

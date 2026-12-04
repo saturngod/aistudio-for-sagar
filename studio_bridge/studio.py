@@ -9,6 +9,7 @@ from __future__ import annotations
 import logging
 import re
 import sys
+import threading
 import time
 from datetime import datetime
 from pathlib import Path
@@ -148,6 +149,8 @@ class StudioSession:
         self._cm: Optional[Camoufox] = None
         self._context: Optional[BrowserContext] = None
         self._page: Optional[Page] = None
+        # Set from another thread to stop waiting for sign-in (the app's Stop button).
+        self.cancelled = threading.Event()
 
     # ---- lifecycle -------------------------------------------------------
 
@@ -155,7 +158,8 @@ class StudioSession:
         """Start Camoufox with the persistent profile and wait until AI Studio is usable."""
         self._s.profile_dir.mkdir(parents=True, exist_ok=True)
         _drop_stale_font_whitelist(self._s.profile_dir)
-        hide_dock_icon()
+        if self._s.hide_dock_icon:
+            hide_dock_icon()
         self._cm = Camoufox(
             headless=False,
             persistent_context=True,
@@ -318,7 +322,7 @@ class StudioSession:
         assert page is not None
         page.goto(self._s.studio_url, wait_until="domcontentloaded", timeout=60_000)
 
-        if _first_visible(page, PROMPT_BOX, 15) is not None:
+        if self._wait_for_prompt_box(page, 15):
             self._apply_system_instruction(page)
             return page
         if not wait_for_login:
@@ -329,11 +333,23 @@ class StudioSession:
             "Sign in to Google in the open browser window. Waiting up to %d seconds...",
             int(self._s.login_timeout_s),
         )
-        if _first_visible(page, PROMPT_BOX, self._s.login_timeout_s) is None:
+        if not self._wait_for_prompt_box(page, self._s.login_timeout_s):
             self._snapshot("login-timeout")
             raise StudioError("Timed out waiting for Google sign-in / AI Studio to load.")
         self._apply_system_instruction(page)
         return page
+
+    def _wait_for_prompt_box(self, page: Page, timeout_s: float) -> bool:
+        """Wait for the prompt box in 1 s slices so Stop and a closed window end the wait."""
+        deadline = time.monotonic() + timeout_s
+        while _first_visible(page, PROMPT_BOX, 1.0) is None:
+            if self.cancelled.is_set():
+                raise StudioError("Stopped while waiting for AI Studio.")
+            if page.is_closed():
+                raise StudioError("The browser window was closed before AI Studio loaded.")
+            if time.monotonic() >= deadline:
+                return False
+        return True
 
     def _ensure_empty_chat(self, page: Page) -> None:
         """Never paste into a conversation that already has turns."""

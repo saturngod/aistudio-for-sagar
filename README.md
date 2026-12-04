@@ -8,11 +8,61 @@ Limits for now: text only, one prompt at a time, each request starts a fresh AI 
 the model is whichever one is selected in the browser window. `stream: true` is supported, but
 AI Studio answers only when finished, so the full answer arrives as one streamed chunk.
 
-## Setup
+## Desktop app (easiest)
+
+Download the file for your computer from the Releases page:
+
+- macOS: `AI-Studio-Bridge-macOS-arm64.dmg` (Apple Silicon) or `-x64.dmg` (Intel). Drag the app
+  to Applications.
+- Windows: `AI-Studio-Bridge-Windows-x64-Setup.exe`
+- Linux: `AI-Studio-Bridge-Linux-x64.tar.gz`. Unpack it and run `AI Studio Bridge/AI Studio Bridge`.
+
+Then:
+
+1. Open **AI Studio Bridge**. The first time, it downloads the Camoufox browser (a few hundred
+   MB, once).
+2. Click **Start**. A Camoufox window opens. The first time, sign in to Google there.
+3. Use the **Base URL** shown in the app (default `http://127.0.0.1:8787/v1`, **Copy** button
+   next to it) in any OpenAI-compatible client. Model: `aistudio-web`. API key: any value.
+4. Click **Stop** (or quit the app) to close the browser and the API.
+
+The app also lets you change the port and the system instruction. It keeps its browser profile,
+debug snapshots and `bridge.config.json` in the data folder shown at the bottom of the window:
+
+- macOS: `~/Library/Application Support/AI Studio Bridge`
+- Windows: `%LOCALAPPDATA%\AI Studio Bridge`
+- Linux: `~/.local/share/AI Studio Bridge`
+
+The builds are not code-signed. On macOS, the first time right-click the app and choose
+**Open**. On Windows, click **More info > Run anyway** in SmartScreen.
+
+### Run the desktop app from source
+
+```bash
+python3 -m pip install -r packaging/requirements-desktop.txt
+python3 -m studio_bridge.desktop
+```
+
+From source it uses the project folder for the profile, as the CLI does.
+
+### Build the desktop app
+
+On each OS you want a build for (PyInstaller cannot cross-compile):
+
+```bash
+python3 -m pip install -r packaging/requirements-desktop.txt
+pyinstaller --noconfirm packaging/ai_studio_bridge.spec
+```
+
+Output is in `dist/`. The GitHub Actions workflow `.github/workflows/desktop.yml` builds all
+platforms (macOS dmg, Windows installer, Linux tar.gz). Run it from the Actions tab, or push a
+`v*` tag to attach the files to a release.
+
+## Setup (command line)
 
 ```bash
 python3.12 -m venv .venv          # Python 3.12 (3.15 has a PyYAML problem with Camoufox)
-source .venv/bin/active
+source .venv/bin/activate
 python3 -m pip install -r requirements.txt
 python3 -m camoufox fetch
 ```
@@ -51,6 +101,8 @@ there.
 
 ## Files
 
+- `studio_bridge/desktop.py`: desktop app window (PySide6)
+- `packaging/`: PyInstaller spec and Windows installer script
 - `studio_bridge/server.py`: HTTP API (FastAPI)
 - `studio_bridge/worker.py`: one thread owns the browser and runs prompts in order
 - `studio_bridge/studio.py`: Camoufox session, paste, send, wait, read answer
