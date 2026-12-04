@@ -1,0 +1,93 @@
+name: Desktop app
+
+# Builds the desktop app:
+#   macOS arm64 (Apple Silicon): .dmg
+#   Windows amd64: Setup.exe installer
+#   Linux amd64: .deb and .AppImage
+# Runs on pull requests, by hand (Actions > Desktop app > Run workflow), and on tags like
+# v0.1.0, which also attach the files to a GitHub release.
+on:
+  workflow_dispatch:
+  pull_request:
+  push:
+    tags: ["v*"]
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          # Apple Silicon (M series) runner: arm64 build.
+          - os: macos-15
+            arch: arm64
+            name: macOS-arm64
+          - os: windows-latest
+            arch: x64
+            name: Windows-amd64
+          # 22.04 (older glibc) so the build runs on more Linux versions.
+          - os: ubuntu-22.04
+            arch: x64
+            name: Linux-amd64
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          architecture: ${{ matrix.arch }}
+
+      - name: Version
+        shell: bash
+        run: |
+          if [[ "$GITHUB_REF" == refs/tags/v* ]]; then v="${GITHUB_REF_NAME#v}"; else v="0.1.0"; fi
+          echo "VERSION=$v" >> "$GITHUB_ENV"
+
+      - name: Linux packages for Qt
+        if: runner.os == 'Linux'
+        run: sudo apt-get update && sudo apt-get install -y libxcb-cursor0 libegl1
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          python -m pip install -r packaging/requirements-desktop.txt
+
+      - name: Build app
+        run: pyinstaller --noconfirm packaging/ai_studio_bridge.spec
+
+      - name: Package (macOS)
+        if: runner.os == 'macOS'
+        run: |
+          lipo -archs "dist/AI Studio Bridge.app/Contents/MacOS/AI Studio Bridge" | grep -qx arm64
+          mkdir -p out dmg
+          cp -R "dist/AI Studio Bridge.app" dmg/
+          ln -s /Applications dmg/Applications
+          hdiutil create -volname "AI Studio Bridge" -srcfolder dmg -ov -format UDZO out/AI-Studio-Bridge-macOS-arm64.dmg
+
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          choco install innosetup -y --no-progress
+          & "C:\Program Files (x86)\Inno Setup 6\ISCC.exe" "/DSourceDir=$PWD\dist\AI Studio Bridge" "/DAppVersion=$env:VERSION" "/DOutputName=AI-Studio-Bridge-Windows-amd64-Setup" "/O$PWD\out" packaging\windows-installer.iss
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        run: packaging/linux/package.sh "$VERSION" out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: AI-Studio-Bridge-${{ matrix.name }}
+          path: out/*
+          if-no-files-found: error
+
+      - name: Attach to release
+        if: startsWith(github.ref, 'refs/tags/')
+        uses: softprops/action-gh-release@v2
+        with:
+          files: out/*

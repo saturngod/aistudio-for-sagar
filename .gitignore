@@ -2,3 +2,6 @@
 __pycache__/
 .browser-profile/
 debug/
+build/
+dist/
+*.dmg

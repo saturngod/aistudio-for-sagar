@@ -7,6 +7,25 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 PROJECT_DIR = Path(__file__).resolve().parent.parent
+APP_NAME = "AI Studio Bridge"
+
+
+def is_frozen() -> bool:
+    """True inside the packaged desktop app (PyInstaller)."""
+    return bool(getattr(sys, "frozen", False))
+
+
+def data_dir() -> Path:
+    """Where the profile, debug snapshots and config live.
+
+    From source this is the project folder (as before). The packaged app cannot write
+    inside its own bundle, so it uses the per-user app data folder instead.
+    """
+    if is_frozen():
+        from platformdirs import user_data_dir
+
+        return Path(user_data_dir(APP_NAME, appauthor=False))
+    return PROJECT_DIR
 
 # Camoufox only uses its bundled fonts unless system font families are listed here.
 # Without a Myanmar family, Burmese shows as empty boxes. Each family must be installed
@@ -36,9 +55,9 @@ class Settings:
     host: str = "127.0.0.1"
     port: int = 8787
     # Persistent Camoufox profile: keeps the Google sign-in between runs.
-    profile_dir: Path = PROJECT_DIR / ".browser-profile"
+    profile_dir: Path = field(default_factory=lambda: data_dir() / ".browser-profile")
     # Where failure snapshots (screenshot + HTML) are written for selector debugging.
-    debug_dir: Path = PROJECT_DIR / "debug"
+    debug_dir: Path = field(default_factory=lambda: data_dir() / "debug")
     studio_url: str = "https://aistudio.google.com/prompts/new_chat"
     # How long to wait for a manual Google sign-in when the profile is logged out.
     login_timeout_s: float = 600.0
@@ -50,6 +69,9 @@ class Settings:
     browser_os: str = field(default_factory=lambda: default_os())
     # AI Studio "System instructions" text, applied before every prompt. Empty = none.
     system_instruction: str = ""
+    # CLI only: keep the Python process out of the macOS Dock. The desktop app is a
+    # real app window, so it turns this off.
+    hide_dock_icon: bool = True
 
     @classmethod
     def from_env(cls) -> "Settings":
@@ -70,7 +92,7 @@ class Settings:
 
 
 def config_path() -> Path:
-    return Path(os.environ.get("BRIDGE_CONFIG", PROJECT_DIR / "bridge.config.json"))
+    return Path(os.environ.get("BRIDGE_CONFIG", data_dir() / "bridge.config.json"))
 
 
 def _system_instruction_from_file() -> str:
