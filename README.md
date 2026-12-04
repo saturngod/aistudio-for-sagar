@@ -12,10 +12,11 @@ AI Studio answers only when finished, so the full answer arrives as one streamed
 
 Download the file for your computer from the Releases page:
 
-- macOS: `AI-Studio-Bridge-macOS-arm64.dmg` (Apple Silicon) or `-x64.dmg` (Intel). Drag the app
-  to Applications.
-- Windows: `AI-Studio-Bridge-Windows-x64-Setup.exe`
-- Linux: `AI-Studio-Bridge-Linux-x64.tar.gz`. Unpack it and run `AI Studio Bridge/AI Studio Bridge`.
+- macOS (Apple Silicon, M series): `AI-Studio-Bridge-macOS-arm64.dmg`. Drag the app to
+  Applications. Intel Macs are not built.
+- Windows (64-bit Intel/AMD): `AI-Studio-Bridge-Windows-amd64-Setup.exe`
+- Linux (64-bit Intel/AMD): `AI-Studio-Bridge-Linux-amd64.tar.gz`. Unpack it and run
+  `AI Studio Bridge/AI Studio Bridge`.
 
 Then:
 
@@ -54,8 +55,8 @@ python3 -m pip install -r packaging/requirements-desktop.txt
 pyinstaller --noconfirm packaging/ai_studio_bridge.spec
 ```
 
-Output is in `dist/`. The GitHub Actions workflow `.github/workflows/desktop.yml` builds all
-platforms (macOS dmg, Windows installer, Linux tar.gz). Run it from the Actions tab, or push a
+Output is in `dist/`. The GitHub Actions workflow `.github/workflows/desktop.yml` builds macOS
+arm64 (dmg), Windows amd64 (installer) and Linux amd64 (tar.gz). Run it from the Actions tab, or push a
 `v*` tag to attach the files to a release.
 
 ## Setup (command line)
