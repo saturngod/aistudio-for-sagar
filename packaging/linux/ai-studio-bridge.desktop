@@ -1,0 +1,9 @@
+[Desktop Entry]
+Type=Application
+Name=AI Studio Bridge
+Comment=Local OpenAI-compatible API for Google AI Studio
+Exec=ai-studio-bridge
+Icon=ai-studio-bridge
+Terminal=false
+Categories=Network;Development;
+StartupWMClass=AI Studio Bridge

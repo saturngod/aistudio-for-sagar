@@ -18,11 +18,12 @@ import re
 import socket
 import sys
 import threading
+from pathlib import Path
 from typing import Optional
 
 import uvicorn
 from PySide6.QtCore import QObject, QSettings, Qt, QThread, QTimer, Signal
-from PySide6.QtGui import QFontDatabase, QGuiApplication
+from PySide6.QtGui import QFontDatabase, QGuiApplication, QIcon
 from PySide6.QtWidgets import (
     QApplication,
     QFormLayout,
@@ -510,6 +511,9 @@ def main() -> None:
     QApplication.setApplicationName(APP_NAME)
     QApplication.setOrganizationName(APP_NAME)
     app = QApplication(sys.argv)
+    app.setWindowIcon(QIcon(str(Path(__file__).with_name("icon.png"))))
+    # Linux: lets the desktop match the window to ai-studio-bridge.desktop (dock icon).
+    QGuiApplication.setDesktopFileName("ai-studio-bridge")
     app.setQuitOnLastWindowClosed(True)
 
     handler = QtLogHandler()

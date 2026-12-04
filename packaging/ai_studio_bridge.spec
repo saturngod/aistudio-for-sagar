@@ -10,6 +10,7 @@ from PyInstaller.utils.hooks import collect_all, collect_data_files, collect_sub
 
 ROOT = Path(SPECPATH).parent
 NAME = "AI Studio Bridge"
+ICON = ROOT / "studio_bridge" / "icon.png"  # PyInstaller converts it to .icns/.ico (needs Pillow)
 
 datas, binaries, hiddenimports = [], [], []
 # Packages that read data files (JSON, YAML, models) from their own folder at runtime.
@@ -21,6 +22,7 @@ for pkg in ("camoufox", "browserforge", "language_tags", "apify_fingerprint_data
     datas += d
     binaries += b
     hiddenimports += h
+datas += [(str(ICON), "studio_bridge")]  # window icon at runtime
 # Playwright's Node driver (playwright/driver) runs Camoufox.
 datas += collect_data_files("playwright")
 hiddenimports += collect_submodules("uvicorn") + ["studio_bridge.desktop"]
@@ -41,7 +43,7 @@ exe = EXE(
     exclude_binaries=True,
     name=NAME,
     console=False,
-    icon=None,
+    icon=str(ICON),
 )
 coll = COLLECT(exe, a.binaries, a.datas, name=NAME)
 
@@ -49,6 +51,7 @@ if sys.platform == "darwin":
     app = BUNDLE(
         coll,
         name=f"{NAME}.app",
+        icon=str(ICON),
         bundle_identifier="dev.local.aistudiobridge",
         info_plist={
             "CFBundleShortVersionString": "0.1.0",

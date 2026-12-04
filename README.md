@@ -15,8 +15,12 @@ Download the file for your computer from the Releases page:
 - macOS (Apple Silicon, M series): `AI-Studio-Bridge-macOS-arm64.dmg`. Drag the app to
   Applications. Intel Macs are not built.
 - Windows (64-bit Intel/AMD): `AI-Studio-Bridge-Windows-amd64-Setup.exe`
-- Linux (64-bit Intel/AMD): `AI-Studio-Bridge-Linux-amd64.tar.gz`. Unpack it and run
-  `AI Studio Bridge/AI Studio Bridge`.
+- Linux (64-bit Intel/AMD), either:
+  - `AI-Studio-Bridge-Linux-amd64.deb` for Ubuntu/Debian:
+    `sudo apt install ./AI-Studio-Bridge-Linux-amd64.deb`. It appears in the app menu, and
+    `ai-studio-bridge` starts it from a terminal. apt also installs the libraries it needs.
+  - `AI-Studio-Bridge-Linux-amd64.AppImage` for any distribution:
+    `chmod +x AI-Studio-Bridge-Linux-amd64.AppImage`, then run it.
 
 Then:
 
@@ -56,8 +60,9 @@ pyinstaller --noconfirm packaging/ai_studio_bridge.spec
 ```
 
 Output is in `dist/`. The GitHub Actions workflow `.github/workflows/desktop.yml` builds macOS
-arm64 (dmg), Windows amd64 (installer) and Linux amd64 (tar.gz). Run it from the Actions tab, or push a
-`v*` tag to attach the files to a release.
+arm64 (dmg), Windows amd64 (installer) and Linux amd64 (.deb and .AppImage, made by
+`packaging/linux/package.sh`). It runs on pull requests and from the Actions
+tab; push a `v*` tag to attach the files to a release.
 
 ## Setup (command line)
 
@@ -103,7 +108,7 @@ there.
 ## Files
 
 - `studio_bridge/desktop.py`: desktop app window (PySide6)
-- `packaging/`: PyInstaller spec and Windows installer script
+- `packaging/`: PyInstaller spec, Windows installer script, Linux .deb/AppImage script
 - `studio_bridge/server.py`: HTTP API (FastAPI)
 - `studio_bridge/worker.py`: one thread owns the browser and runs prompts in order
 - `studio_bridge/studio.py`: Camoufox session, paste, send, wait, read answer

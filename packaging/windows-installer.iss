@@ -2,7 +2,9 @@
 ;   ISCC.exe /DSourceDir=<dist\AI Studio Bridge> /DOutputName=<file name> windows-installer.iss
 
 #define AppName "AI Studio Bridge"
-#define AppVersion "0.1.0"
+#ifndef AppVersion
+  #define AppVersion "0.1.0"
+#endif
 #ifndef SourceDir
   #define SourceDir "..\dist\AI Studio Bridge"
 #endif
@@ -23,6 +25,7 @@ Compression=lzma2
 SolidCompression=yes
 ArchitecturesInstallIn64BitMode=x64compatible
 UninstallDisplayIcon={app}\{#AppName}.exe
+SetupIconFile=..\studio_bridge\icon.ico
 
 [Files]
 Source: "{#SourceDir}\*"; DestDir: "{app}"; Flags: recursesubdirs ignoreversion
